@@ -1617,6 +1617,18 @@ run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BRE
 assert_contains 'Homebrew の brotli 1.2.0 は修正版 1.2.1 より古い WARN' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.2\.0 は修正版 1\.2\.1 より古い版です（CVE-2026-111497.*）。brew upgrade brotli'
 run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BREW_VERSIONS='brotli 1.2.1\n'
 assert_not_contains 'Homebrew の brotli 1.2.1 は要対応に出さない' "$case_dir/output.txt" '(WARN|FAIL)  Homebrew の brotli'
+run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BREW_VERSIONS='brotli 1.2.0 1.2.1\n'
+assert_contains 'brotli の修正版もあれば古い版の片付けを案内する' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.2\.0 .*新しい版 1\.2\.1 は入っています。.*brew cleanup brotli'
+run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BREW_VERSIONS='brotli 1.2.1_1 1.2.0\n'
+assert_contains 'brotli のリビジョン付きの修正版が先でも片付けを案内する' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.2\.0 .*新しい版 1\.2\.1_1 は入っています。.*brew cleanup brotli'
+run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BREW_VERSIONS='brotli 1.1.0 1.2.0\n'
+assert_contains '古い版が 2 つなら brotli 1.1.0 に更新を案内する' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.1\.0 .*brew upgrade brotli'
+assert_contains '古い版が 2 つなら brotli 1.2.0 にも更新を案内する' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.2\.0 .*brew upgrade brotli'
+run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BREW_VERSIONS='brotli 1.1.1 1.2.0\n'
+assert_contains '満たす版が古い系列のときは brotli 1.2.0 に更新を案内する' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.2\.0 .*brew upgrade brotli'
+assert_not_contains '満たす版が古い系列のときは片付けを案内しない' "$case_dir/output.txt" 'brew cleanup brotli'
+run_security "$case_dir" "$fake_bin" FAKE_BREW_LOG="$case_dir/brew.log" FAKE_BREW_VERSIONS='brotli 1.1.1 1.2.0 1.2.1\n'
+assert_contains '満たす版が 2 つあれば新しいほうを案内に書く' "$case_dir/output.txt" 'WARN  Homebrew の brotli 1\.2\.0 .*新しい版 1\.2\.1 は入っています。.*brew cleanup brotli'
 
 case_dir="$TEST_TMP/brew-bind"
 fake_bin="$case_dir/fake-bin"

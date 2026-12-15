@@ -2029,7 +2029,7 @@ brew_below_minimum() {
 # Homebrew の formula（curl・openssl@3 など）の版を点検します。Apple 標準の curl・LibreSSL は
 # Apple の更新でしか直らないため比べません（TLS の点検の注記と同じ扱い）。
 check_brew_formula_minimums() {
-  local brew_cmd formulas formula output version words warned_file
+  local brew_cmd formulas formula output version words warned_file fixed_version
   local row_component _row_series _row_minimum _row_reason
   [ -f "$SECURITY_MINIMUMS" ] || return
   if [ -n "${RH_BREW+x}" ]; then brew_cmd="$RH_BREW"; else brew_cmd="$(command -v brew 2>/dev/null || true)"; fi
@@ -2053,12 +2053,27 @@ check_brew_formula_minimums() {
 $output
 EOF
     [ "${#words[@]}" -gt 1 ] || continue
+    # 並び順にかかわらず、最低版を満たす版のうちいちばん新しいものを覚えておく。
+    # 最低版は系列ごとに決まるため、満たす版が古いほうのこともある（例: 1.1.1 と 1.2.0）。
+    # 片付けを案内するのは、満たす版のほうが新しいときだけ（brew cleanup は古い版を消すため）。
+    fixed_version=""
+    if [ "${#words[@]}" -gt 2 ]; then
+      for version in "${words[@]:1}"; do
+        if ! brew_below_minimum "$formula" "$version" && [ -n "$MIN_ROW_MINIMUM" ] && [ "$MIN_ROW_MINIMUM" != "EOL" ]; then
+          if [ -z "$fixed_version" ] || version_less_than "${fixed_version%%_*}" "${version%%_*}"; then
+            fixed_version="$version"
+          fi
+        fi
+      done
+    fi
     # 1 つ目は formula 名。2 つ目からが入っている版（複数あればそれぞれ比べる）
     for version in "${words[@]:1}"; do
       if brew_below_minimum "$formula" "$version"; then
         if [ -f "$warned_file" ] && LC_ALL=C grep -Fqx "$formula" "$warned_file" 2>/dev/null; then
           # check_brew_security の「更新が出ています」の WARN が、すでにこの formula を理由つきで知らせている
           security_detail "Homebrew の ${formula} ${version} は修正版 ${BREW_MIN_MINIMUM} より古い版です（${BREW_MIN_REASON}）— 更新待ちの WARN と同じ話のため、WARN は 1 件にまとめています"
+        elif [ -n "$fixed_version" ] && version_less_than "${version%%_*}" "${fixed_version%%_*}"; then
+          add_warning "Homebrew の ${formula} ${version} は修正版 ${BREW_MIN_MINIMUM} より古い版です（${BREW_MIN_REASON}）。新しい版 ${fixed_version} は入っています。古い版が残っているので brew cleanup ${formula} で片付けてください"
         else
           add_warning "Homebrew の ${formula} ${version} は修正版 ${BREW_MIN_MINIMUM} より古い版です（${BREW_MIN_REASON}）。brew upgrade ${formula} で更新してください"
         fi

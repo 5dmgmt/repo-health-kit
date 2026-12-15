@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Homebrew の同じ formula に古い版と修正版が両方入っているときは、古い版の WARN で `brew cleanup` による片付けを案内するようにしました。修正版が入っていないときは、これまでどおり `brew upgrade` を案内します。
+
 ## 0.8.5 - 2026-11-27
 
 - Homebrew の node に付いてくる npm の判定を、`node@NN`（たとえば `node@24`）の置き場にも合わせました。`node@NN` の同梱の npm は `libexec` ではなく `lib/node_modules/npm` にあり、`node@NN` だけを link している機では、npm の実体が `Cellar/node@NN/<版>/lib/node_modules/npm` の下になります。これまでは「同梱ではない」と判定して、日数の WARN や自動更新の対象にしていました。実体が `Cellar/node/<版>/libexec/lib/node_modules/npm` か `Cellar/node@NN/<版>/lib/node_modules/npm` の下にあるとき（ファイル単位の link で、`package.json` の実体がその下にあるときを含みます）も同梱として扱います。keg-only の `node@NN` があるだけで、`<prefix>/lib/node_modules/npm` を利用者が `npm i -g npm` で入れた実体にしている場合は、これまでどおり同梱としません。
