@@ -136,7 +136,7 @@ Supabase の service_role JWT（anon は対象外）、`sb_secret_`、Resend、A
 - **新しい版の確認**: `raw.githubusercontent.com` から、版番号だけを書いたファイル `VERSION` を読みます。止める場合は `RH_KIT_UPDATE_CHECK=0` にします。
 - **入っているソフトの更新確認**: Homebrew の公開目録 `https://formulae.brew.sh/api/cask.json` を読みます。目録は手元に保存し、20時間たつまでは読み直しません。読めないときは、7日以内に保存したものを使います。npm の道具は、版ごとの公開日時を npm の公開サーバーから読みます。App Store は `mas` が Apple へ問い合わせます。
 - **各リポジトリの点検**: 各リポの `origin` へ `git fetch` します（`RH_SKIP_FETCH=1` で止めます）。依存の脆弱性の点検（`npm audit`・`pnpm audit`・`yarn npm audit`・`bun audit`・`composer audit`）は、依存パッケージの名前と版を、それぞれの公開サーバーへ問い合わせます（`RH_SKIP_AUDIT=1` で止めます）。
-- **CLI の最新版の確認**: `npm view` で npm の公開サーバーへ、Node.js は `nodejs.org` の `dist/index.json` へ、`gh` と `op` は GitHub の公開 API へ問い合わせます（`RH_SKIP_CLI=1` で止めます）。`RH_AUTOFIX_CLI=1` のときだけ、更新のために `npm install -g` で npm の公開サーバーから取得します。
+- **CLI の最新版の確認**: `npm view` で npm の公開サーバーへ、Node.js は `nodejs.org` の `dist/index.json` へ、`gh` は GitHub の公開 API へ、`op` は Homebrew の公開目録 `https://formulae.brew.sh/api/cask/1password-cli.json` へ問い合わせます（`RH_SKIP_CLI=1` で止めます）。`RH_AUTOFIX_CLI=1` のときだけ、更新のために `npm install -g` で npm の公開サーバーから取得します。
 - **GitHub の公開設定・Dependabot**: `gh` が入っていてログイン済みのときだけ、`gh api` で GitHub へ問い合わせます（24時間使い回します。`RH_DATA_GITHUB=0` で止めます）。
 - **Homebrew と macOS**: Homebrew の更新情報（`brew update`・`brew outdated`）と、自動更新を有効にしたときの `brew upgrade`、macOS のアップデート確認（`softwareupdate -l`）は、それぞれの配布元へ接続します。
 - **本番への読み取り（既定オフ）**: `RH_SUPABASE_CATALOG=1`（Supabase の目録へ `psql`）、`RH_SUPABASE_ANON_PROBE=1`（公開鍵での GET）、`RH_SITE_URLS`（本番サイトの配信物）は、設定した場合だけ、設定した接続先へ読み取りで接続します。[詳しい手順](docs/data-guard.md)を確認してから設定してください。
