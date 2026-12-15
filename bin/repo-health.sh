@@ -1379,7 +1379,16 @@ latest_version() {
     npm|vercel|supabase) run_timeout 40 npm view "$1" version 2>/dev/null ;;
     node) run_timeout 40 curl -fsS https://nodejs.org/dist/index.json 2>/dev/null | python3 -c 'import json,sys; print(next(x["version"].lstrip("v") for x in json.load(sys.stdin) if x.get("lts")))' 2>/dev/null ;;
     gh) run_timeout 40 gh api repos/cli/cli/releases/latest -q .tag_name 2>/dev/null | sed 's/^v//' ;;
-    op) run_timeout 40 curl -fsS https://api.github.com/repos/1Password/op/releases/latest 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))' 2>/dev/null ;;
+    op)
+      local cask
+      cask="$(run_timeout 40 curl -fsS https://formulae.brew.sh/api/cask/1password-cli.json 2>/dev/null)" || return 0
+      printf '%s\n' "$cask" | python3 -c '
+import json, re, sys
+version = json.load(sys.stdin)["version"]
+if isinstance(version, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+    print(version)
+' 2>/dev/null || true
+      ;;
   esac
 }
 

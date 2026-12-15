@@ -1479,6 +1479,30 @@ make_fake_cli_set() {
   make_npm_metadata_wrapper "$dir"
 }
 
+run_op_check() {
+  local case_dir="$TEST_TMP/op-$1" fake_bin="$TEST_TMP/op-$1/fake-bin"
+  make_fake_brew "$fake_bin"
+  make_fake_cli_set "$fake_bin"
+  make_fake_claude "$fake_bin/claude"
+  cat > "$fake_bin/curl" <<'SH'
+#!/bin/bash
+[ "${2:-}" = https://formulae.brew.sh/api/cask/1password-cli.json ] || exit 0
+printf '%s\n' "$FAKE_OP_JSON"
+exit "$FAKE_OP_STATUS"
+SH
+  run_security "$case_dir" "$fake_bin" RH_SKIP_CLI=0 FAKE_OP_JSON="$2" FAKE_OP_STATUS="${3:-0}" \
+    FAKE_CLAUDE_OUTPUT=1.0.0 FAKE_CLAUDE_LATEST=1.0.0 FAKE_BREW_LOG="$case_dir/brew.log"
+}
+
+run_op_check update '{"version":"2.45.0"}'
+assert_contains 'op の Cask に新しい版があれば更新を案内する' "$TEST_TMP/op-update/output.txt" 'WARN  op 1\.0\.0 → 2\.45\.0'
+run_op_check failed '{"version":"2.45.0"}' 28
+assert_contains 'op の通信失敗時は応答があっても未検査' "$TEST_TMP/op-failed/output.txt" 'op — 最新版を取得できず未検査'
+run_op_check broken '{"version":"2.45.0"'
+assert_contains 'op の JSON が壊れていれば未検査' "$TEST_TMP/op-broken/output.txt" 'op — 最新版を取得できず未検査'
+run_op_check invalid '{"version":"2.45.0-beta"}'
+assert_contains 'op の版に数字とドット以外があれば未検査' "$TEST_TMP/op-invalid/output.txt" 'op — 最新版を取得できず未検査'
+
 case_dir="$TEST_TMP/claude-cli-dup"
 fake_bin="$case_dir/fake-bin"
 make_fake_brew "$fake_bin"
