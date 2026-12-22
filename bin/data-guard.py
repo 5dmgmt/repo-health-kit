@@ -543,6 +543,28 @@ def discover(repo: Repo, guard: Guard):
             repo.sql.append(Source(repo, rel, line, statement, allowance))
 
 
+def function_list(text: str):
+    """`a.f(bigint), g(bigint, text[])` のような関数の並びを (名前, 引数) に分ける。括弧の中のカンマでは切らない。"""
+    result = []
+    pos = 0
+    while True:
+        m = re.compile(rf'\s*({NAME})\s*\(').match(text, pos)
+        if not m:
+            break
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += {'(': 1, ')': -1}.get(text[i], 0)
+            i += 1
+        if depth:
+            break
+        result.append((m[1], text[m.end():i - 1]))
+        c = re.compile(r'\s*,').match(text, i)
+        if not c:
+            break
+        pos = c.end()
+    return result
+
+
 def function_identity(base: str, arguments: str):
     # overload を混ぜず、引数の既定値は照合キーにも表示にも使いません。
     arguments = re.sub(r"'(?:''|[^'])*'", "?", arguments)
@@ -672,7 +694,10 @@ def static_group(repos: list[Repo], guard: Guard, shared: bool):
         m = re.match(rf'create\s+(?:or\s+replace\s+)?function\s+({NAME})\s*\(([^)]*)\)', sql, re.I)
         if m:
             target = table_name(m[1])
-            functions[function_identity(target, m[2])] = {'name': target, 'source': src, 'definer': bool(re.search(r'\bsecurity\s+definer\b', sql, re.I)), 'path': bool(re.search(r'\bset\s+search_path\b', sql, re.I)), 'revoked': set()}
+            identity = function_identity(target, m[2])
+            # CREATE OR REPLACE は既存の権限（REVOKE・GRANT）を保つ。素の CREATE と、DROP のあとの作り直しは空から
+            keep = functions[identity]['revoked'] if identity in functions and re.match(r'create\s+or\s+replace\b', sql, re.I) else set()
+            functions[identity] = {'name': target, 'source': src, 'definer': bool(re.search(r'\bsecurity\s+definer\b', sql, re.I)), 'path': bool(re.search(r'\bset\s+search_path\b', sql, re.I)), 'revoked': set(keep)}
         m = re.match(rf'alter\s+function\s+({NAME})\s*\((.*?)\)\s+(security\s+invoker|set\s+search_path)\b', sql, re.I | re.S)
         if m:
             f = functions.get(function_identity(table_name(m[1]), m[2]))
@@ -681,15 +706,16 @@ def static_group(repos: list[Repo], guard: Guard, shared: bool):
                     f['definer'] = False
                 else:
                     f['path'] = True
-        m = re.match(rf'(revoke|grant)\s+(?:all|execute)[\s\S]*?on\s+function\s+({NAME})\s*\((.*?)\)\s+(?:from|to)\s+(.+)', sql, re.I)
+        m = re.match(r'(revoke|grant)\s+(?:all|execute)[\s\S]*?\bon\s+function\s+([\s\S]+?)\s+(?:from|to)\s+([\s\S]+)', sql, re.I)
         if m:
-            f = functions.get(function_identity(table_name(m[2]), m[3]))
-            if f:
-                roles = set(re.findall(r'\b(?:public|anon|authenticated)\b', m[4].lower()))
-                if m[1].lower() == 'revoke':
-                    f['revoked'].update(roles)
-                else:
-                    f['revoked'].difference_update(roles)
+            roles = set(re.findall(r'\b(?:public|anon|authenticated)\b', m[3].lower()))
+            for fname, fargs in function_list(m[2]):
+                f = functions.get(function_identity(table_name(fname), fargs))
+                if f:
+                    if m[1].lower() == 'revoke':
+                        f['revoked'].update(roles)
+                    else:
+                        f['revoked'].difference_update(roles)
         m = re.match(rf'drop\s+function\s+(?:if\s+exists\s+)?({NAME})\s*\((.*?)\)', sql, re.I)
         if m:
             functions.pop(function_identity(table_name(m[1]), m[2]), None)
