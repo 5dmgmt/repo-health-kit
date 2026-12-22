@@ -1018,6 +1018,40 @@ const lesson = `process.env.APP_REFRESH_TOKEN`;
         self.sql('create function app_a_func(input text) returns int language sql security definer set search_path=public as $$ select 1; $$; revoke execute on function app_a_func(text) from public, anon;')
         self.assert_no_hit(self.scan(), 'definer_execute')
 
+    def definer_fns(self, names):
+        return ' '.join(f'create function {n} returns int language sql security definer set search_path=public as $$ select 1; $$;' for n in names)
+
+    MULTI = ['app_a_one(bigint)', 'app_a_two()', 'app_a_three(bigint, text)', 'app_a_four(bigint[])', 'app_a_five(bigint, int, jsonb, jsonb, text)']
+
+    def multi_revoke(self, names):
+        return 'revoke all on function ' + ', '.join(names[:2]) + ',\n  ' + ', '.join(names[2:]) + '\n  from public, anon;'
+
+    def test_definer_multi_function_revoke(self):
+        self.sql(self.definer_fns(self.MULTI) + '\n' + self.multi_revoke(self.MULTI) + '\ngrant execute on function ' + ', '.join(self.MULTI) + ' to authenticated;')
+        self.assert_no_hit(self.scan(), 'definer_execute')
+
+    def test_definer_multi_function_partial_revoke(self):
+        self.sql(self.definer_fns(self.MULTI) + '\n' + self.multi_revoke(self.MULTI[:4]))
+        out = self.scan()
+        self.assertRegex(out, r'DG\tWARN\tdefiner_execute\t[^\t]*\tpublic\.app_a_five\t')
+        self.assertNotRegex(out, r'DG\tWARN\tdefiner_execute\t[^\t]*\tpublic\.app_a_(?:one|two|three|four)\t')
+
+    def test_definer_or_replace_keeps_revoke(self):
+        self.sql('create function app_a_func() returns int language sql security definer set search_path=public as $$ select 1; $$; revoke execute on function app_a_func() from public, anon;')
+        self.sql('create or replace function app_a_func() returns int language sql security definer set search_path=public as $$ select 2; $$;', '002.sql')
+        self.assert_no_hit(self.scan(), 'definer_execute')
+
+    def test_definer_plain_create_after_drop_not_kept(self):
+        self.sql('create function app_a_func() returns int language sql security definer set search_path=public as $$ select 1; $$; revoke execute on function app_a_func() from public, anon;')
+        self.sql('drop function app_a_func(); create function app_a_func() returns int language sql security definer set search_path=public as $$ select 2; $$;', '002.sql')
+        self.assert_hit(self.scan(), 'WARN', 'definer_execute')
+
+    def test_definer_regrant_anon_only_that_function(self):
+        self.sql(self.definer_fns(self.MULTI[:3]) + '\n' + self.multi_revoke(self.MULTI[:3]) + '\ngrant execute on function app_a_two() to anon;')
+        out = self.scan()
+        self.assertRegex(out, r'DG\tWARN\tdefiner_execute\t[^\t]*\tpublic\.app_a_two\t')
+        self.assertNotRegex(out, r'DG\tWARN\tdefiner_execute\t[^\t]*\tpublic\.app_a_(?:one|three)\t')
+
     def test_user_metadata(self):
         self.sql(self.open_sql(expr="auth.jwt()->'user_metadata'->>'role' = 'admin'"))
         self.assert_hit(self.scan(), 'WARN', 'user_metadata')
